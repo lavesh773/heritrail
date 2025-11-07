@@ -1,0 +1,81 @@
+═══════════════════════════════════════════════════════════════════════════════
+                        HeriTrail - Quick Start Guide
+═══════════════════════════════════════════════════════════════════════════════
+
+1. SETUP CONFIGURATION
+   ────────────────────────────────────────────────────────────────────────────
+   
+   a) Open config.js in a text editor
+   
+   b) Get Firebase Configuration:
+      • Go to https://console.firebase.google.com
+      • Create a new project (if you don't have one)
+      • Go to Project Settings (⚙️ icon) > General
+      • Copy your project credentials into the firebaseConfig object
+      
+   c) Get Gemini API Key:
+      • Go to https://aistudio.google.com/app/apikey
+      • Create a new API key
+      • Paste it as the geminiApiKey value
+
+2. RUN THE PROJECT
+   ────────────────────────────────────────────────────────────────────────────
+   
+   Choose ONE of the following methods:
+   
+   Option A - Using Node.js (Recommended):
+      • Open terminal in this directory
+      • Run: npm start
+      • Open: http://localhost:3000
+   
+   Option B - Using Python:
+      • Open terminal in this directory
+      • Run: python serve.py
+      • Open: http://localhost:3000
+   
+   Option C - Using HTTP-Server (if installed):
+      • Open terminal in this directory
+      • Run: npx http-server
+      • Open: http://localhost:8080
+
+3. PROJECT STRUCTURE
+   ────────────────────────────────────────────────────────────────────────────
+   
+   index.html ................... Main application
+   config.js .................... Your configuration (REQUIRED - fill this in)
+   config.template.js ........... Template reference
+   server.js .................... Node.js development server
+   serve.py ..................... Python development server
+   package.json ................. Node.js configuration
+   .gitignore ................... Git configuration (protects config.js)
+
+4. FEATURES
+   ────────────────────────────────────────────────────────────────────────────
+   
+   • Select heritage site (Sanchi, Khajuraho, Bhimbetka)
+   • Upload monument photos for AI analysis
+   • Get multilingual descriptions
+   • Text-to-speech in 15+ languages
+   • Real-time visitor reviews
+   • Community tips sharing
+   • AI help desk for questions
+
+5. TROUBLESHOOTING
+   ────────────────────────────────────────────────────────────────────────────
+   
+   Issue: "API not available" error
+   → Check that config.js is filled with valid Firebase and Gemini keys
+   
+   Issue: Cannot find module errors
+   → Make sure you're running from the correct directory
+   → Try using the Python server instead: python serve.py
+   
+   Issue: CORS errors
+   → Don't open index.html directly (file://)
+   → Always use http://localhost:PORT
+   
+   Issue: Firebase not initializing
+   → Verify firebaseConfig credentials match your Firebase project
+   → Check browser console for specific error messages
+
+═══════════════════════════════════════════════════════════════════════════════

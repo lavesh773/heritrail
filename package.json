@@ -1,0 +1,25 @@
+{
+  "name": "heritrail",
+  "version": "1.0.0",
+  "description": "Heritage Guide - Multilingual heritage site explorer with AI-powered image analysis",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "serve": "python serve.py",
+    "dev": "node server.js"
+  },
+  "keywords": [
+    "heritage",
+    "cultural-guide",
+    "india",
+    "ai",
+    "multilingual",
+    "tourist-guide"
+  ],
+  "author": "Megha Singh Gautam",
+  "license": "MIT",
+  "engines": {
+    "node": ">=14.0.0"
+  }
+}

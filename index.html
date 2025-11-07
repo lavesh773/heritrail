@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HeriTrail - Heritage Guide</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- NEW: Load Google Fonts (Merriweather for headings, Lato for body) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Merriweather:wght@700;900&display=swap" rel="stylesheet">
+    <!-- Load Configuration -->
+    <script src="config.js"></script>
+    
+    <!-- Load Firebase -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, onSnapshot, collection, query, addDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // Expose Firebase objects globally for use in the main script block
+        window.firebase = { 
+            getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, 
+            getFirestore, doc, onSnapshot, collection, query, addDoc, initializeApp
+        };
+        window.setFirestoreLogLevel = setLogLevel;
+        
+        // Log levels for Firestore
+        // setLogLevel('Debug');
+    </script>
+    <style>
+        /* NEW Heritage Theme (Deep Teal/Cream) */
+        :root {
+            --color-primary-accent: #004d40; /* Deep Teal */
+            --color-background: #fdfbf7;     /* Cream/Off-white */
+            --color-surface: #ffffff;        /* White (for cards) */
+            --color-text-dark: #212121;      /* Very Dark Gray */
+            --color-text-subtle: #5f5f5f;     /* Medium Gray */
+        }
+        body {
+            font-family: 'Lato', sans-serif; /* NEW: Body font */
+            background-color: var(--color-background);
+            color: var(--color-text-dark);
+        }
+        /* NEW: Heading font */
+        h1, h2, h3, h4, h5, h6, .font-heading {
+            font-family: 'Merriweather', serif;
+        }
+        /* New clean styles */
+        .clean-header {
+            background-color: var(--color-surface);
+            color: var(--color-text-dark);
+            border-bottom: 4px solid var(--color-primary-accent);
+        }
+        .clean-card {
+            background-color: var(--color-surface);
+            border: 1px solid #e5e7eb;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+            transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+            border-radius: 0.5rem; /* rounded-lg */
+        }
+        .clean-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.07), 0 4px 6px -4px rgba(0, 0, 0, 0.05);
+        }
+        .clean-button {
+            background-color: var(--color-primary-accent);
+            color: white;
+            transition: background-color 0.2s, transform 0.1s;
+            border-radius: 9999px; /* rounded-full */
+            font-weight: 600; /* semibold */
+        }
+        .clean-button:hover:not(:disabled) {
+            background-color: #00382e; /* Darker Teal */
+            transform: translateY(-1px);
+        }
+        .clean-input {
+            border: 1px solid #d1d5db;
+            background-color: var(--color-surface);
+            border-radius: 0.375rem; /* rounded-md */
+        }
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-left-color: white;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        
+        /* --- Removed Gallery Grid Styles --- */
+    </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+    <!-- Header Section -->
+    <header id="app-header" class="clean-header p-6 shadow-md sticky top-0 z-10 hidden">
+        <div class="max-w-6xl mx-auto flex justify-between items-center">
+            <h1 id="app-title" class="text-3xl sm:text-4xl font-heading font-extrabold tracking-tight" style="color: var(--color-primary-accent);">
+                HeriTrail
+            </h1>
+            <button onclick="window.renderPage('home')" class="clean-button text-sm px-5 py-2.5">
+                Change Site
+            </button>
+        </div>
+    </header>
+
+    <!-- Dashboard/Navigation -->
+    <nav id="app-nav" class="bg-white/80 backdrop-blur-sm border-b border-gray-200 shadow-sm hidden sticky top-[92px] z-10">
+        <div class="max-w-6xl mx-auto p-2">
+            <div id="dashboard-nav" class="flex flex-wrap justify-center gap-2 sm:gap-4 text-sm font-semibold">
+                <!-- Navigation buttons populated by JS -->
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main class="flex-grow max-w-6xl mx-auto p-4 sm:p-8 w-full">
+        <!-- Main content wrapper, classes managed by JS -->
+        <div id="main-content"> 
+            <!-- Content dynamically loaded here -->
+        </div>
+        <p id="user-id-display" class="text-xs text-center mt-4 text-gray-500 hidden">User ID: loading...</p>
+    </main>
+
+    <!-- Footer Section -->
+    <footer class="mt-8 p-6 text-sm text-white" style="background-color: var(--color-primary-accent);">
+        <div class="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-6 text-center md:text-left">
+            
+            <!-- About Us -->
+            <div>
+                <h3 class="font-bold font-heading text-lg mb-2 text-white">About HeriTrail</h3>
+                <p class="text-gray-200">
+                    HeriTrail was founded by **Megha Singh Gautam** to merge cultural history with cutting-edge technology, offering multilingual, on-demand insights for India's most important heritage sites, starting with Sanchi.
+                <h3 class="font-bold font-heading text-lg mb-2 text-white">AI Help Desk</h3>
+                <input type="text" id="help-input" placeholder="Ask a question..." class="w-full p-2 rounded text-gray-800 clean-input bg-white placeholder-gray-500">
+                <button onclick="getHelpResponse()" class="clean-button text-sm px-4 py-1.5 mt-2 rounded-full bg-white text-teal-800 hover:bg-gray-100 font-semibold">Get AI Answer</button>
+                <div id="help-output" class="text-xs mt-2 p-2 bg-white/10 rounded min-h-[30px]"></div>
+            </div>
+
+            <!-- Contact Us -->
+            <div>
+                <h3 class="font-bold text-lg mb-2 text-white">Contact Us</h3>
+                <p class="text-gray-200">
+                    Lavesh Bodana
+                    <br>Mobile: 6232491445
+                    <br>Email: <a href="mailto:laveshbodana16@gmail.com" class="underline hover:text-gray-100">laveshbodana16@gmail.com</a>
+                </p>
+            </div>
+
+            <!-- Help Section (Interactive AI Style) -->
+            <div>
+                <h3 class="font-bold text-lg mb-2 text-white">AI Help Desk</h3>
+                <input type="text" id="help-input" placeholder="Ask a question..." class="w-full p-2 rounded text-gray-800 clean-input bg-white placeholder-gray-500">
+                <button onclick="getHelpResponse()" class="clean-button text-sm px-3 py-1 mt-2 rounded bg-white text-blue-700 hover:bg-gray-100 font-semibold">Get AI Answer</button>
+                <div id="help-output" class="text-xs mt-2 p-2 bg-white/10 rounded text-white min-h-[30px]"></div>
+            </div>
+
+        </div>
+        <p class="text-center text-xs mt-6 text-gray-200">&copy; 2025 HeriTrail. All rights reserved.</p>
+    </footer>
+
+    <script type="module">
+        // --- API Configuration and Global Variables ---
+        const API_KEY = window.GEMINI_API_KEY || "";
+        const VISION_MODEL = "gemini-2.5-flash-preview-09-2025";
+        const TTS_MODEL = "gemini-2.5-flash-preview-tts";
+        const LANGUAGES = [
+            { name: "English", code: "en", bcp47: "en-US" },
+            { name: "Hindi", code: "hi", bcp47: "hi-IN" },
+            { name: "Marathi", code: "mr", bcp47: "mr-IN" },
+            { name: "Gujarati", code: "gu", bcp47: "gu-IN" },
+            { name: "Bengali", code: "bn", bcp47: "bn-BD" },
+            { name: "Telugu", code: "te", bcp47: "te-IN" },
+            { name: "Tamil", code: "ta", bcp47: "ta-IN" },
+            { name: "Kannada", code: "kn", bcp47: "kn-IN" },
+            { name: "French", code: "fr", bcp47: "fr-FR" },
+            { name: "Spanish", code: "es", bcp47: "es-US" },
+            { name: "Russian", code: "ru", bcp47: "ru-RU" },
+            { name: "Chinese", code: "zh", bcp47: "zh-CN" },
+            { name: "Japanese", code: "ja", bcp47: "ja-JP" },
+            { name: "Standard Arabic", code: "ar", bcp47: "ar-SA" },
+            { name: "Urdu", code: "ur", bcp47: "ur-IN" } // TTS may require specific code, using ur-IN as fallback
+        ];
+
+        let imageBase64Data = null;
+        let imageMimeType = null;
+        let imageDescriptionData = null; // Stores the JSON output from AI
+        let currentUserId = null;
+        let db = null;
+        let auth = null;
+        window.currentSite = null; // NEW: Tracks the selected site
+        let activeSliders = []; // REMOVED: To manage slider intervals
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        // --- NEW: Moved Image Data to Global Scope ---
+        const sitesData = {
+            sanchi: {
+                name: "Sanchi",
+                slider: [
+                    { url: 'https://upload.wikimedia.org/wikipedia/commons/1/12/East_Gateway_-_Stupa_1_-_Sanchi_Hill_2013-02-21_4398.JPG', alt: "Sanchi Stupa" },
+                    { url: 'https://uk.pinterest.com/pin/stupa-1-sanchi-eastern-gate-carvings--406661041326624224/', alt: "Intricate carvings on the Eastern Gateway (Torana) at Sanchi" },
+                    { url: 'https://commons.wikimedia.org/wiki/File:Sanchi_lion_pillar_with_flame_palmette.jpg', alt: "sanchi Lion Pillar " },
+                    { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Sanchi_North_Torana_Close-up.jpg/1024px-Sanchi_North_Torana_Close-up.jpg', alt: "Close-up detail of sculptures on the Northern Gateway of Sanchi" },
+                    { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/e/e1/Sanchi_Stupa_from_West_Gateway.jpg/1280px-Sanchi_Stupa_from_West_Gateway.jpg', alt: "Visitors walking around the base of the Great Stupa at Sanchi" }
+                ],
+                // REMOVED: gallery key removed
+            },
+            bhimbetka: {
+                name: "Bhimbetka",
+                slider: [
+                    { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/7b/Bhimbetka_Rock_Shelter_-_02.jpg/1280px-Bhimbetka_Rock_Shelter_-_02.jpg', alt: "Exterior view of a large Bhimbetka rock shelter" },
+                    { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/fa/Bhimbetka_paintings_01.jpg/1024px-Bhimbetka_paintings_01.jpg', alt: "A prehistoric cave painting of a hunter on horseback at Bhimbetka" },
+                    { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c7/Bhimbetka_Museum_front.jpg/1024px-Bhimbetka_Museum_front.jpg', alt: "The entrance to the interpretive centre and museum at Bhimbetka" },
+                    { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/fb/Bhimbetka_Rock_Shelter_-_05.jpg/1280px-Bhimbetka_Rock_Shelter_-_05.jpg', alt: "The rocky landscape and dense forest surrounding the Bhimbetka shelters" },
+                    { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/30/Bhimbetka_rock_shelter_in_India.jpg/1280px-Bhimbetka_rock_shelter_in_India.jpg', alt: "A visitor exploring the path inside a Bhimbetka rock shelter" }
+                ],
+                // REMOVED: gallery key removed
+            },
+            khajuraho: {
+                name: "Khajuraho",
+                slider: [
+                    { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/Kandariya_Mahadeva_temple%2C_Khajuraho_3.jpg/1024px-Kandariya_Mahadeva_temple%2C_Khajuraho_3.jpg', alt: "The Kandariya Mahadeva Temple at Khajuraho with its towering shikhara" },
+                    { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/09/Khajuraho_sculpture_8.jpg/800px-Khajuraho_sculpture_8.jpg', alt: "A detailed close-up of an intricate stone carving at Khajuraho" },
+                    { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/89/Khajuraho_Museum_Statue.jpg/800px-Khajuraho_Museum_Statue.jpg', alt: "A large stone sculpture displayed in the Khajuraho Archaeological Museum" },
+                    { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Khajuraho_Western_Group_of_Temples_1.jpg/1280px-Khajuraho_Western_Group_of_Temples_1.jpg', alt: "A wide view of the Western Group of Temples at Khajuraho" },
+                    { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a5/Khajuraho_India_tourists_admiring_temples.jpg/1280px-Khajuraho_India_tourists_admiring_temples.jpg', alt: "Tourists admiring the exterior of a temple at Khajuraho" }
+                ],
+                // REMOVED: gallery key removed
+            }
+        };
+
+        // --- Firebase Initialization ---
+        async function initializeFirebase() {
+            try {
+                const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+                const app = firebase.initializeApp(firebaseConfig);
+                auth = firebase.getAuth(app);
+                db = firebase.getFirestore(app);
+
+                const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+                
+                if (initialAuthToken) {
+                    await firebase.signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await firebase.signInAnonymously(auth);
+                }
+
+                firebase.onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        currentUserId = user.uid;
+                    } else {
+                        currentUserId = crypto.randomUUID();
+                    }
+                    
+                    document.getElementById('user-id-display').textContent = `User ID: ${currentUserId}`;
+                    document.getElementById('user-id-display').classList.remove('hidden');
+
+                    // Load directly into the new home page (Dashboard)
+                    renderPage('home'); 
+                    setupListeners(); // Start listening for live data
+                });
+            } catch (error) {
+                console.error("Firebase Initialization Error:", error);
+                document.getElementById('main-content').innerHTML = `<p class="text-red-500">Error loading services. Check console for details.</p>`;
+            }
+        }
+        
+        // --- Firestore Utility Functions ---
+        function getPublicCollectionRef(collectionName) {
+            if (!db) return null;
+            return firebase.collection(db, `artifacts/${appId}/public/data/${collectionName}`);
+        }
+
+        function setupListeners() {
+            // Setup listeners for Reviews and Community Tips to ensure real-time updates
+            // These listeners now fetch ALL reviews/tips. We'll filter by site in the render function.
+            if (db) {
+                // Listener for Reviews
+                firebase.onSnapshot(firebase.query(getPublicCollectionRef('reviews')), (snapshot) => {
+                    window.reviewsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    if (document.getElementById('reviews-list')) renderReviews();
+                });
+                // Listener for Community Tips
+                firebase.onSnapshot(firebase.query(getPublicCollectionRef('tips')), (snapshot) => {
+                    window.tipsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    if (document.getElementById('tips-list')) renderTips();
+                });
+            }
+        }
+
+
+        // --- UI Rendering and Routing ---
+        const pages = {
+            'home': { name: 'Home', render: renderHomePage }, // NEW: Site Selection Screen
+            'quickInfo': { name: 'Quick Info', render: renderQuickInfo },
+            // REMOVED: 'gallery' page
+            'reviews': { name: 'Reviews', render: renderReviewsPage },
+            'communityTips': { name: 'Community Tips', render: renderCommunityTipsPage },
+            'helpUs': { name: 'Help Us', render: renderHelpUs }
+        };
+
+        function renderNav() {
+            const nav = document.getElementById('dashboard-nav');
+            // Show all pages in the navigation bar
+            const navPages = Object.entries(pages).filter(([key]) => key !== 'home'); // Don't show 'Home' in nav bar
+
+            nav.innerHTML = navPages.map(([key, value]) => `
+                <button onclick="window.renderPage('${key}')" id="nav-${key}"
+                    class="px-3 py-1.5 rounded-full text-gray-700 bg-gray-100 hover:bg-teal-100/50 font-bold text-xs sm:text-sm transition duration-150 border border-gray-200">
+                    ${value.name}
+                </button>
+            `).join('');
+        }
+
+        window.renderPage = (pageKey) => {
+            const mainContent = document.getElementById('main-content');
+            const navBar = document.getElementById('app-nav');
+            const headerBar = document.getElementById('app-header');
+            const titleEl = document.getElementById('app-title');
+            
+            mainContent.innerHTML = '';
+
+            if (pageKey === 'home') {
+                // Special layout for home page
+                window.currentSite = null;
+                navBar.classList.add('hidden');
+                headerBar.classList.add('hidden');
+                document.getElementById('user-id-display').classList.add('hidden');
+                mainContent.classList.remove('p-6', 'sm:p-8', 'shadow-lg', 'clean-card', 'max-w-6xl', 'mx-auto');
+                mainContent.classList.add('p-0');
+            } else {
+                // Standard layout for content pages
+                if (!window.currentSite) {
+                    renderPage('home'); // Force site selection
+                    return;
+                }
+                
+                navBar.classList.remove('hidden');
+                headerBar.classList.remove('hidden');
+                document.getElementById('user-id-display').classList.remove('hidden');
+                mainContent.classList.add('p-6', 'sm:p-8', 'shadow-lg', 'clean-card', 'max-w-6xl', 'mx-auto');
+                mainContent.classList.remove('p-0');
+
+                // Update header title
+                titleEl.textContent = `HeriTrail | ${window.currentSite.charAt(0).toUpperCase() + window.currentSite.slice(1)}`;
+
+                // Highlight active button
+                document.querySelectorAll('#dashboard-nav button').forEach(btn => {
+                    btn.classList.remove('bg-teal-700', 'text-white', 'shadow-md');
+                    btn.classList.add('bg-gray-100', 'text-gray-700', 'hover:bg-teal-100/50');
+                });
+                const activeBtn = document.getElementById(`nav-${pageKey}`);
+                if (activeBtn) {
+                    activeBtn.classList.remove('bg-gray-100', 'text-gray-700', 'hover:bg-teal-100/50');
+                    activeBtn.classList.add('bg-teal-700', 'text-white', 'shadow-md');
+                }
+            }
+            
+            // Render the page content
+            pages[pageKey].render(mainContent);
+        };
+
+        // NEW function to select a site
+        window.selectSite = (siteName) => {
+            window.currentSite = siteName;
+            renderPage('quickInfo'); // Go to quick info for that site
+        };
+        
+        // --- New Home Page (Site Selection) Renderer ---
+        function renderHomePage(container) {
+            container.innerHTML = `
+                <div class="min-h-screen flex flex-col items-center justify-center p-8" style="background-color: var(--color-background);">
+                    <h1 class="text-6xl sm:text-8xl font-heading font-extrabold text-center mb-16 uppercase" style="color: var(--color-primary-accent);">
+                        HERITRAIL
+                    </h1>
+                    
+                    <p class="text-xl sm:text-2xl text-center mb-10 font-light" style="color: var(--color-text-dark);">Please select a heritage site to explore:</p>
+                    
+                    <div class="flex flex-col gap-6 w-full max-w-lg">
+                        <!-- Sanchi Button -->
+                        <button onclick="window.selectSite('sanchi')"
+                                class="p-8 rounded-lg clean-card text-left transition duration-300 hover:shadow-2xl hover:border-teal-300 border-2 border-transparent">
+                            <h3 class="text-3xl font-heading font-bold mb-2" style="color: var(--color-primary-accent);">Sanchi</h3>
+                            <p class="font-light" style="color: var(--color-text-subtle);">The Great Stupa & Buddhist Monuments</p>
+                        </button>
+                        
+                        <!-- Khajuraho Button -->
+                        <button onclick="window.selectSite('khajuraho')"
+                                class="p-8 rounded-lg clean-card text-left transition duration-300 hover:shadow-2xl hover:border-teal-300 border-2 border-transparent">
+                            <h3 class="text-3xl font-heading font-bold mb-2" style="color: var(--color-primary-accent);">Khajuraho</h3>
+                            <p class="font-light" style="color: var(--color-text-subtle);">Medieval Hindu & Jain Temples</p>
+                        </button>
+                        
+                        <!-- Bhimbetka Button -->
+                        <button onclick="window.selectSite('bhimbetka')"
+                                class="p-8 rounded-lg clean-card text-left transition duration-300 hover:shadow-2xl hover:border-teal-300 border-2 border-transparent">
+                            <h3 class="text-3xl font-heading font-bold mb-2" style="color: var(--color-primary-accent);">Bhimbetka</h3>
+                            <p class="font-light" style="color: var(--color-text-subtle);">Paleolithic Rock Shelters & Paintings</p>
+                        </button>
+                    </div>
+
+                    <!-- Scan & Translate Section -->
+                    <div class="w-full max-w-5xl mx-auto mt-24 mb-16 p-8 clean-card shadow-xl">
+                        <h2 class="text-3xl font-heading font-bold mb-4" style="color: var(--color-text-dark);">Scan & Translate Guide</h2>
+                        <p class="mb-6" style="color: var(--color-text-dark);">
+                            Upload a photo of any monument from Sanchi, Khajuraho, or Bhimbetka to get a detailed, multilingual curator's description and an audio guide.
+                        </p>
+                        
+                        <div class="space-y-6">
+                            <!-- File Upload -->
+                            <input 
+                                type="file" 
+                                id="aiImageUpload" 
+                                accept="image/jpeg, image/png" 
+                                onchange="handleImageChange(event, 'aiImageUpload', 'aiImagePreview', 'aiPreviewText')"
+                                class="block w-full text-sm text-gray-500 file:mr-4 file:py-2.5 file:px-5 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-teal-100/50 file:text-teal-800 hover:file:bg-teal-100 cursor-pointer"
+                            >
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <!-- Image Preview -->
+                                <div class="bg-gray-100 p-4 rounded-lg flex items-center justify-center border-2 border-dashed border-gray-300 min-h-40">
+                                    <img id="aiImagePreview" class="max-h-64 max-w-full object-contain rounded-md hidden" alt="Image Preview">
+                                    <p id="aiPreviewText" class="text-gray-400">Image preview here.</p>
+                                </div>
+
+                                <!-- Action/Status -->
+                                <div class="flex flex-col space-y-4">
+                                    <button 
+                                        id="aiAnalyzeButton"
+                                        onclick="analyzeImage()" 
+                                        disabled
+                                        class="clean-button flex items-center justify-center py-3 px-6 rounded-full font-semibold disabled:opacity-50"
+                                    >
+                                        <span id="aiAnalyzeText">Analyze Monument & Translate</span>
+                                        <div id="aiLoadingIndicator" class="spinner ml-3 hidden"></div>
+                                    </button>
+
+                                    <!-- Language Selector for Audio -->
+                                    <select id="audioLanguageSelector" class="w-full p-3 rounded clean-input font-medium bg-white" style="color: var(--color-text-dark);" onchange="updateAudioButton()">
+                                        <!-- Options populated by JS -->
+                                    </select>
+
+                                    <button 
+                                        id="aiSpeakButton"
+                                        onclick="speakDescription()" 
+                                        disabled
+                                        class="clean-button flex items-center justify-center py-3 px-6 rounded-full font-semibold disabled:opacity-50"
+                                    >
+                                        <svg class="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l3.293-3.293A1 1 0 0110 8v8a1 1 0 01-.293.707l-3.293-3.293z"></path></svg>
+                                        <span id="aiSpeakText">Listen to Description</span>
+                                    </button>
+                                    <button 
+                                        id="aiStopButton"
+                                        onclick="stopAudio()" 
+                                        disabled
+                                        class="hidden clean-button bg-red-600 hover:bg-red-700 flex items-center justify-center py-3 px-6 rounded-full font-semibold disabled:opacity-50"
+                                    >
+                                        <svg class="w-6 h-6 mr-2" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M5 5a1 1 0 011-1h8a1 1 0 011 1v8a1 1 0 01-1 1H6a1 1 0 01-1-1V5z" clip-rule="evenodd"></path></svg>
+                                        <span id="aiStopText">Stop Audio</span>
+                                    </button>
+                                    <audio id="aiAudioPlayer" class="hidden" controls onended="handleAudioEnd()"></audio>
+                                </div>
+                            </div>
+
+                            <!-- Translation Output -->
+                            <div class="pt-4">
+                                <h3 class="text-xl font-bold mb-2" style="color: var(--color-text-dark);">Detailed Multilingual Description:</h3>
+                                <div id="translationOutput" class="min-h-32 p-4 bg-gray-100 border border-gray-300 rounded-lg space-y-2" style="color: var(--color-text-dark);">
+                                    Awaiting image analysis...
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            // Call helpers needed for the newly added section
+            populateLanguageSelector();
+            updateAudioButton();
+        }
+
+        // --- Content Renderers (Now Multi-Site) ---
+
+        function renderQuickInfo(container) {
+            let content = '';
+            const siteName = window.currentSite;
+            const siteNameCapitalized = siteName.charAt(0).toUpperCase() + siteName.slice(1);
+
+            switch (siteName) {
+                case 'sanchi':
+                    content = `
+                        <h3 class="font-bold font-heading text-2xl mb-3" style="color: var(--color-primary-accent);">Sanchi</h3>
+                        <p class="text-lg mb-4" style="color: var(--color-text-subtle);">
+                            Sanchi, located in Madhya Pradesh, is home to the most significant Buddhist monuments in India, most notably the **Great Stupa (Stupa No. 1)**.
+                        </p>
+                        <p>
+                            Commissioned by the Emperor Ashoka in the 3rd century BCE, the site features some of the oldest stone structures in India. It is a UNESCO World Heritage Site famous for its *Toranas* (ornately carved gateways) depicting Jataka tales, the life of Buddha, and important events in early Buddhism.
+                        </p>`;
+                    break;
+                case 'khajuraho':
+                    content = `
+                        <h3 class="font-bold font-heading text-2xl mb-3" style="color: var(--color-primary-accent);">Khajuraho</h3>
+                        <p class="text-lg mb-4" style="color: var(--color-text-subtle);">
+                            The Khajuraho Group of Monuments is a complex of Hindu and Jain temples in Madhya Pradesh, famous for their intricate sculptures and nagara-style architectural symbolism.
+                        </p>
+                        <p>
+                            Built by the Chandela dynasty between 950 and 1050 CE, these temples are a UNESCO World Heritage Site. While renowned for their erotic sculptures, these represent only a small part of the detailed artwork depicting medieval life, mythical stories, and various secular and spiritual pursuits.
+                        </p>`;
+                    break;
+                case 'bhimbetka':
+                    content = `
+                        <h3 class="font-bold font-heading text-2xl mb-3" style="color: var(--color-primary-accent);">Bhimbetka</h3>
+                        <p class="text-lg mb-4" style="color: var(--color-text-subtle);">
+                            The Bhimbetka rock shelters are an archaeological site in central India that spans the Paleolithic and Mesolithic periods, as well as the historic period.
+                        </p>
+                        <p>
+                            This UNESCO World Heritage Site consists of seven hills and over 750 rock shelters. Many of these shelters feature prehistoric cave paintings, some dating back as early as 10,000 BCE, making them some of the oldest known rock art in India. The paintings show themes such as hunting, dancing, and early human life.
+                        </p>`;
+                    break;
+            }
+            container.innerHTML = `
+                <h2 class="text-3xl font-heading font-bold mb-6" style="color: var(--color-text-dark);">${siteNameCapitalized} Dashboard</h2>
+                
+                <!-- NEW: Static Image -->
+                <div class="mb-8 rounded-lg overflow-hidden shadow-lg">
+                    <img 
+                        src="${sitesData[siteName].slider[0].url}" 
+                        alt="${sitesData[siteName].slider[0].alt}" 
+                        class="w-full h-auto md:h-[400px] object-cover"
+                        onerror="this.onerror=null;this.src='https://placehold.co/800x400/666/fff?text=Image+Error';">
+                </div>
+
+                <!-- Quick Info Text -->
+                <div class="space-y-4 mb-12" style="color: var(--color-text-dark);">
+                    ${content}
+                </div>
+
+                <!-- Consolidated Info -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <!-- How to Reach -->
+                    <div>
+                        <h3 class="text-2xl font-heading font-bold mb-4" style="color: var(--color-primary-accent);">How to Reach</h3>
+                        ${getHowToReachHTML(siteName)}
+                    </div>
+                    <!-- Amenities -->
+                    <div>
+                        <h3 class="text-2xl font-heading font-bold mb-4" style="color: var(--color-primary-accent);">Nearby Amenities</h3>
+                        ${getAmenitiesHTML(siteName)}
+                    </div>
+                </div>
+            `;
+        }
+
+        function getHowToReachHTML(siteKey) {
+            let content = '';
+            switch (siteKey) {
+                case 'sanchi':
+                    content = `
+                        <div class="space-y-4 pl-4 border-l-4 border-teal-200">
+                            <div><strong style="color: var(--color-text-dark);">By Air:</strong> The nearest airport is Raja Bhoj Airport (BHO) in Bhopal, approx. 55 km away. Taxis are available.</div>
+                            <div><strong style="color: var(--color-text-dark);">By Rail:</strong> Bhopal Junction (BPL) is the nearest major railhead. Sanchi (SCI) is a smaller station with limited connectivity.</div>
+                            <div><strong style="color: var(--color-text-dark);">By Road:</strong> Well-connected by state highways. Regular buses and taxis operate from Bhopal and Vidisha.</div>
+                        </div>`;
+                    break;
+                case 'khajuraho':
+                    content = `
+                        <div class="space-y-4 pl-4 border-l-4 border-teal-200">
+                            <div><strong style="color: var(--color-text-dark);">By Air:</strong> Khajuraho Airport (HJR) has direct flights from Delhi and Varanasi, located just 5 km from the temples.</div>
+                            <div><strong style="color: var(--color-text-dark);">By Rail:</strong> Khajuraho Railway Station (KURJ) connects to major cities. Alternatively, Mahoba Junction (MBA) is approx. 75 km away.</div>
+                            <div><strong style="color: var(--color-text-dark);">By Road:</strong> Regular buses connect Khajuraho to cities like Jhansi, Orchha, and Satna. Taxis are widely available.</div>
+                        </div>`;
+                    break;
+                case 'bhimbetka':
+                    content = `
+                        <div class="space-y-4 pl-4 border-l-4 border-teal-200">
+                            <div><strong style="color: var(--color-text-dark);">By Air:</strong> The nearest airport is Raja Bhoj Airport (BHO) in Bhopal, approx. 45 km away.</div>
+                            <div><strong style="color: var(--color-text-dark);">By Rail:</strong> Bhopal Junction (BPL) is the nearest major railway station. From Bhopal, a taxi is the best option.</div>
+                            <div><strong style="color: var(--color-text-dark);">By Road:</strong> Located on the NH46 (formerly NH69), it's best reached by car or taxi from Bhopal (approx. 1-1.5 hours). Public transport is limited.</div>
+                        </div>`;
+                    break;
+            }
+            return content;
+        }
+
+        function getAmenitiesHTML(siteKey) {
+            const amenities = {
+                sanchi: [
+                    { name: "Gateway Retreat (MPSTDC)", type: "Hotel", distance: "2 km", contact: "07482-266723", img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/MPT_Gateway_Retreat%2C_Sanchi.jpg/1024px-MPT_Gateway_Retreat%2C_Sanchi.jpg', fallback: 'https://placehold.co/80x80/f97316/ffffff?text=Hotel' },
+                    { name: "Sanchi Museum Canteen", type: "Restaurant", distance: "0.5 km", contact: "N/A", img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/5f/Sanchi_Museum_Canteen.jpg/1024px-Sanchi_Museum_Canteen.jpg', fallback: 'https://placehold.co/80x80/fb923c/1f2937?text=Food' },
+                    { name: "Public Rest Area", type: "Washroom", distance: "0.1 km", contact: "N/A", img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Sanchi_Stupa_-_public_toilet.jpg/1024px-Sanchi_Stupa_-_public_toilet.jpg', fallback: 'https://placehold.co/80x80/c2410c/ffffff?text=WC' },
+                ],
+                khajuraho: [
+                    { name: "The Lalit Temple View", type: "Hotel", distance: "1 km", contact: "07686-272333", img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/13/Hotel_Clarks_Khajuraho.jpg/1024px-Hotel_Clarks_Khajuraho.jpg', fallback: 'https_placehold.co/80x80/f97316/ffffff?text=Hotel' },
+                    { name: "Raja Cafe (Near Western Group)", type: "Restaurant", distance: "0.2 km", contact: "07686-274217", img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c2/Raja_Cafe_Khajuraho.jpg/1024px-Raja_Cafe_Khajuraho.jpg', fallback: 'https_placehold.co/80x80/fb923c/1f2937?text=Food' },
+                    { name: "Tourist Facilitation Centre", type: "Info/Washroom", distance: "0.1 km", contact: "1800-233-7777", img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/4b/Ticketing_counter_at_Khajuraho.jpg/1024px-Ticketing_counter_at_Khajuraho.jpg', fallback: 'https_placehold.co/80x80/c2410c/ffffff?text=Info' },
+                ],
+                bhimbetka: [
+                    { name: "MPT Highway Treat (Bhopal Road)", type: "Rest Area/Food", distance: "5 km", contact: "07480-292199", img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/87/MPT_Highway_Treat%2C_Hoshangabad_Road.jpg/1024px-MPT_Highway_Treat%2C_Hoshangabad_Road.jpg', fallback: 'https_placehold.co/80x80/f97316/ffffff?text=Food' },
+                    { name: "Visitor Centre / Museum", type: "Info/Washroom", distance: "0.1 km", contact: "N/A", img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c7/Bhimbetka_Museum_front.jpg/1024px-Bhimbetka_Museum_front.jpg', fallback: 'httpsAs_placehold.co/80x80/fb923c/1f2937?text=Info' },
+                    { name: "Souvenir Shops (Near Entrance)", type: "Snacks", distance: "0.2 km", contact: "N/A", img: 'https.https://upload.wikimedia.org/wikipedia/commons/thumb/8/88/Bhimbetka_Souvenir_Shop.jpg/1024px-Bhimbetka_Souvenir_Shop.jpg', fallback: 'https_placehold.co/80x80/c2410c/ffffff?text=Shop' },
+                ]
+            };
+
+            const items = amenities[siteKey] || [];
+            if (items.length === 0) return '<p>No amenities listed.</p>';
+
+            return `
+                <div class="space-y-4">
+                    ${items.map(item => `
+                        <div class="flex items-center p-3 clean-card bg-white rounded-lg">
+                            <img 
+                                src="${item.img}" 
+                                alt="${item.type}" 
+                                class="w-16 h-16 rounded-lg object-cover mr-4 border-2 border-teal-500/50"
+                                onerror="this.onerror=null;this.src='${item.fallback}';"
+                            >
+                            <div>
+                                <h3 class="font-bold font-heading text-lg" style="color: var(--color-primary-accent);">${item.name}</h3>
+                                <p class="text-sm" style="color: var(--color-text-subtle);">${item.type} &bull; Approx. ${item.distance}</p>
+                                <p class="text-sm font-semibold" style="color: var(--color-text-dark);">${item.contact}</p>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function renderHowToReach(container) {
+            // This function is no longer used as a main page
+            // Its logic has been moved to getHowToReachHTML()
+        }
+        
+        // --- NEW Helper Function to Generate Slider HTML (REMOVED) ---
+
+        // --- MODIFIED Gallery Renderer (REMOVED) ---
+        function renderGallery(container) {
+            // This function is no longer used
+        }
+
+        // --- NEW: Gallery Upload Simulation (REMOVED) ---
+        window.uploadGalleryImage = async (event) => {
+            // This function is no longer used
+        };
+
+
+        function renderAmenities(container) {
+            // This function is no longer used as a main page
+            // Its logic has been moved to getAmenitiesHTML()
+        }
+        
+        function renderHelpUs(container) {
+            container.innerHTML = `
+                <h2 class="text-2xl font-heading font-bold mb-4" style="color: var(--color-text-dark);">Help Us Improve HeriTrail</h2>
+                <p class="mb-4" style="color: var(--color-text-dark);">We are committed to making HeriTrail the best heritage guide. Your suggestions are invaluable!</p>
+                <form onsubmit="submitFeedback(event)" class="space-y-4">
+                    <label class="block">
+                        <span class="font-medium" style="color: var(--color-text-dark);">Your Feedback/Idea:</span>
+                        <textarea id="feedback-text" rows="4" required class="mt-1 block w-full rounded clean-input p-3"></textarea>
+                    </label>
+                    <button type="submit" class="clean-button px-6 py-2.5 rounded-full font-semibold">Submit Feedback</button>
+                    <p id="feedback-message" class="text-sm text-green-700 mt-2"></p>
+                </form>
+            `;
+        }
+        
+        window.submitFeedback = async (event) => {
+            event.preventDefault();
+            const feedbackText = document.getElementById('feedback-text').value;
+            const messageEl = document.getElementById('feedback-message');
+            messageEl.textContent = 'Submitting...';
+
+            if (!db || !currentUserId) {
+                messageEl.textContent = 'Service not ready. Please try again.';
+                return;
+            }
+
+            try {
+                await firebase.addDoc(getPublicCollectionRef('feedback'), {
+                    userId: currentUserId,
+                    feedback: feedbackText,
+                    timestamp: new Date().toISOString()
+                });
+                messageEl.textContent = 'Thank you! Your feedback has been successfully submitted.';
+                document.getElementById('feedback-text').value = '';
+            } catch (e) {
+                console.error("Error adding document: ", e);
+                messageEl.textContent = 'Error submitting feedback. Please check the console.';
+            }
+        };
+
+        // --- OCR and Audio (Core Feature) ---
+        
+        function renderOcrAudio(container) {
+            // --- CONTENT MOVED TO renderHomePage ---
+        }
+
+        function populateLanguageSelector() {
+            const selector = document.getElementById('audioLanguageSelector');
+            if (!selector) return; // Add guard clause
+            selector.innerHTML = LANGUAGES.map(lang => 
+                `<option value="${lang.code}" data-name="${lang.name}">${lang.name}</option>`
+            ).join('');
+            // NEW: Apply clean-input styling
+            selector.classList.add('clean-input', 'p-3');
+        }
+
+        window.updateAudioButton = () => {
+             const selector = document.getElementById('audioLanguageSelector');
+             const speakText = document.getElementById('aiSpeakText');
+             if (!selector || !speakText) return; // Add guard clause
+             const selectedOption = selector.options[selector.selectedIndex];
+             const langName = selectedOption.getAttribute('data-name');
+             speakText.textContent = `Listen in ${langName}`;
+        }
+        
+        window.handleImageChange = (event, fileId, previewId, textId) => {
+            const file = event.target.files[0];
+            const preview = document.getElementById(previewId);
+            const previewText = document.getElementById(textId);
+            const analyzeButton = document.getElementById('aiAnalyzeButton');
+
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    preview.src = e.target.result;
+                    preview.classList.remove('hidden');
+                    previewText.classList.add('hidden');
+                    
+                    const [mime, base64] = e.target.result.split(',');
+                    imageBase64Data = base64;
+                    imageMimeType = mime.replace('data:', '').replace(';base64', '');
+
+                    if (analyzeButton) analyzeButton.disabled = false;
+                    document.getElementById('translationOutput').innerHTML = "Image ready. Click 'Analyze Monument' to proceed.";
+                    document.getElementById('aiSpeakButton').disabled = true;
+                    imageDescriptionData = null;
+                };
+                reader.readAsDataURL(file);
+            } else {
+                preview.classList.add('hidden');
+                previewText.classList.remove('hidden');
+                if (analyzeButton) analyzeButton.disabled = true;
+                imageBase64Data = null;
+                imageMimeType = null;
+                document.getElementById('translationOutput').innerHTML = "Awaiting image analysis...";
+                document.getElementById('aiSpeakButton').disabled = true;
+                imageDescriptionData = null;
+            }
+        }
+        
+        window.setLoadingState = (isLoading) => {
+            const button = document.getElementById('aiAnalyzeButton');
+            const spinner = document.getElementById('aiLoadingIndicator');
+            const textEl = document.getElementById('aiAnalyzeText');
+            
+            if (button) button.disabled = isLoading || (imageBase64Data === null);
+            if (textEl) textEl.textContent = isLoading ? "Analyzing..." : "Analyze Monument & Translate";
+            if (spinner) spinner.classList.toggle('hidden', !isLoading);
+        }
+
+        window.analyzeImage = async () => {
+            if (!imageBase64Data) return;
+
+            imageDescriptionData = null;
+            document.getElementById('translationOutput').innerHTML = '<p style="color: var(--color-primary-accent);">Analyzing image and generating translations...</p>';
+            document.getElementById('aiSpeakButton').disabled = true;
+            setLoadingState(true);
+
+            const apiKey = API_KEY;
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${VISION_MODEL}:generateContent?key=${apiKey}`;
+            
+            const languageNames = LANGUAGES.filter(l => l.code !== 'en').map(l => l.name);
+
+            const userPrompt = `You are an expert art historian for Indian UNESCO sites. Identify the monument in the image (e.g., from Sanchi, Khajuraho, or Bhimbetka). Provide a 1-2 sentence detailed, technical, and museum-quality description in English. Then, translate this exact description into the following 13 languages: ${languageNames.join(', ')}. Return the response as a single JSON object matching the provided schema.`;
+
+            const responseSchema = {
+                type: "OBJECT",
+                properties: {
+                    englishDescription: { type: "STRING" },
+                    translations: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                language: { type: "STRING" }, // e.g., "Hindi"
+                                text: { type: "STRING" }
+                            },
+                            propertyOrdering: ["language", "text"]
+                        }
+                    }
+                },
+                propertyOrdering: ["englishDescription", "translations"]
+            };
+
+            const payload = {
+                contents: [{
+                    role: "user",
+                    parts: [
+                        { text: userPrompt },
+                        {
+                            inlineData: {
+                                mimeType: imageMimeType,
+                                data: imageBase64Data
+                            }
+                        }
+                    ]
+                }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: responseSchema
+                },
+            };
+
+            const maxRetries = 3;
+            let delay = 1000;
+            let parsedJson = null;
+
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    
+                    if (response.status === 429 && i < maxRetries - 1) {
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        delay *= 2;
+                        continue;
+                    }
+                    
+                    const result = await response.json();
+                    const jsonString = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                    parsedJson = JSON.parse(jsonString);
+                    
+                    if (parsedJson && parsedJson.englishDescription) {
+                        imageDescriptionData = parsedJson;
+                        break;
+                    }
+
+                } catch (error) {
+                    console.error("Fetch/Parsing error during image analysis:", error);
+                    if (i === maxRetries - 1) break;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+
+            setLoadingState(false);
+            if (imageDescriptionData) {
+                displayTranslations(imageDescriptionData);
+                document.getElementById('aiSpeakButton').disabled = false;
+            } else {
+                document.getElementById('translationOutput').innerHTML = '<p class="text-red-600 font-bold">Failed to get a structured description. Please try a different image.</p>';
+            }
+        }
+
+        function displayTranslations(data) {
+            const output = document.getElementById('translationOutput');
+            let html = `<p class="font-bold font-heading text-lg mb-4" style="color: var(--color-primary-accent);">English (Curator's Note):</p>
+                        <p class="mb-6 border-b border-gray-300 pb-4">${data.englishDescription}</p>`;
+            
+            // Add English to the translations list for display consistency
+            const allTranslations = [{ language: 'English', text: data.englishDescription }, ...(data.translations || [])];
+            
+            html += `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">`;
+            allTranslations.forEach(trans => {
+                html += `
+                    <div class="p-2 border border-gray-200 rounded bg-white">
+                        <span class="font-semibold" style="color: var(--color-text-dark);">${trans.language}:</span> ${trans.text}
+                    </div>
+                `;
+            });
+            html += `</div>`;
+            output.innerHTML = html;
+        }
+
+        window.speakDescription = async () => {
+            if (!imageDescriptionData) return;
+
+            const selector = document.getElementById('audioLanguageSelector');
+            const selectedCode = selector.value;
+            const selectedLang = LANGUAGES.find(l => l.code === selectedCode);
+            const langName = selectedLang ? selectedLang.name : 'English';
+            
+            let textToSpeak = imageDescriptionData.englishDescription;
+
+            if (selectedCode !== 'en') {
+                 const translation = imageDescriptionData.translations.find(t => t.language.includes(langName) || t.language.toLowerCase() === langName.toLowerCase());
+                 if (translation) {
+                     textToSpeak = translation.text;
+                 } else {
+                     console.warn(`Translation not found for ${langName}. Speaking English fallback.`);
+                 }
+            }
+
+            const speakButton = document.getElementById('aiSpeakButton');
+            const audioPlayer = document.getElementById('aiAudioPlayer');
+            const speakText = document.getElementById('aiSpeakText');
+            const stopButton = document.getElementById('aiStopButton'); // Get stop button
+
+            // Hide stop button, show speak button, set loading state
+            speakButton.disabled = true;
+            speakButton.classList.remove('hidden');
+            stopButton.classList.add('hidden');
+            speakText.textContent = "Generating Audio...";
+
+            const apiKey = API_KEY;
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${TTS_MODEL}:generateContent?key=${apiKey}`;
+            
+            // TTS voice: Charon is informative, suitable for curator tone
+            const payload = {
+                contents: [{
+                    parts: [{ text: textToSpeak }]
+                }],
+                generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig: {
+                        voiceConfig: {
+                            prebuiltVoiceConfig: { voiceName: "Charon" }
+                        }
+                    }
+                },
+            };
+            
+            const maxRetries = 3;
+            let delay = 1000;
+            let audioUrl = null;
+
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    
+                    if (response.status === 429 && i < maxRetries - 1) {
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        delay *= 2;
+                        continue;
+                    }
+                    
+                    const result = await response.json();
+                    
+                    const part = result?.candidates?.[0]?.content?.parts?.[0];
+                    const audioData = part?.inlineData?.data;
+                    const mimeType = part?.inlineData?.mimeType; 
+
+                    if (audioData && mimeType && mimeType.startsWith("audio/L16")) {
+                        const sampleRateMatch = mimeType.match(/rate=(\d+)/);
+                        const sampleRate = sampleRateMatch ? parseInt(sampleRateMatch[1], 10) : 24000;
+                        const pcmDataBuffer = base64ToArrayBuffer(audioData);
+                        const pcm16 = new Int16Array(pcmDataBuffer);
+                        const wavBlob = pcmToWav(pcm16, sampleRate);
+                        audioUrl = URL.createObjectURL(wavBlob);
+                        break;
+                    }
+                } catch (error) {
+                    console.error("Fetch error during TTS generation:", error);
+                    if (i === maxRetries - 1) break;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+
+            speakButton.disabled = false; // Re-enable speak button
+            updateAudioButton(); // Reset button text
+            
+            if (audioUrl) {
+                audioPlayer.src = audioUrl;
+                audioPlayer.play().catch(e => console.error("Error playing audio:", e));
+                
+                // Show stop button, hide speak button
+                speakButton.classList.add('hidden');
+                stopButton.classList.remove('hidden');
+                stopButton.disabled = false;
+
+            } else {
+                speakText.textContent = "Audio Failed";
+                // Ensure speak button is visible if fail
+                speakButton.classList.remove('hidden');
+                stopButton.classList.add('hidden');
+            }
+        }
+
+        // --- TTS Helper Functions (Copied from previous file) ---
+
+        /** Converts a base64 string to an ArrayBuffer. */
+        const base64ToArrayBuffer = (base64) => {
+            const binaryString = atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return bytes.buffer;
+        };
+
+        /** Converts raw signed 16-bit PCM data to a WAV Blob. */
+        const pcmToWav = (pcm16, sampleRate) => {
+            const numChannels = 1;
+            const pcmLength = pcm16.length;
+            const buffer = new ArrayBuffer(44 + pcmLength * 2);
+            const view = new DataView(buffer);
+            let offset = 0;
+
+            // RIFF chunk descriptor
+            writeString('RIFF'); offset += 4;
+            view.setUint32(offset, 36 + pcmLength * 2, true); offset += 4;
+            writeString('WAVE'); offset += 4;
+
+            // FMT sub-chunk
+            writeString('fmt '); offset += 4;
+            view.setUint32(offset, 16, true); offset += 4; // Sub-chunk size
+            view.setUint16(offset, 1, true); offset += 2; // Audio format (1 = PCM)
+            view.setUint16(offset, numChannels, true); offset += 2;
+            view.setUint32(offset, sampleRate, true); offset += 4;
+            view.setUint32(offset, sampleRate * numChannels * 2, true); offset += 4; // Byte rate
+            view.setUint16(offset, numChannels * 2, true); offset += 2; // Block align
+            view.setUint16(offset, 16, true); offset += 2; // Bits per sample
+
+            // DATA sub-chunk
+            writeString('data'); offset += 4;
+            view.setUint32(offset, pcmLength * 2, true); offset += 4;
+
+            // Write PCM data
+            for (let i = 0; i < pcmLength; i++) {
+                view.setInt16(offset, pcm16[i], true);
+                offset += 2;
+            }
+
+            return new Blob([view], { type: 'audio/wav' });
+
+            function writeString(s) {
+                for (let i = 0; i < s.length; i++) {
+                    view.setUint8(offset + i, s.charCodeAt(i));
+                }
+            }
+        };
+
+        // --- NEW: Audio Stop/End Handlers ---
+        window.stopAudio = () => {
+            const audioPlayer = document.getElementById('aiAudioPlayer');
+            const speakButton = document.getElementById('aiSpeakButton');
+            const stopButton = document.getElementById('aiStopButton');
+
+            if (audioPlayer) {
+                audioPlayer.pause();
+                audioPlayer.currentTime = 0;
+            }
+            if (speakButton) speakButton.classList.remove('hidden');
+            if (stopButton) stopButton.classList.add('hidden');
+        };
+
+        window.handleAudioEnd = () => {
+            // Automatically call stopAudio to reset buttons when audio finishes
+            window.stopAudio();
+        };
+
+        // --- Reviews and Community Tips (Firestore Pages) ---
+
+        function renderReviewsPage(container) {
+            container.innerHTML = `
+                <h2 class="text-2xl font-heading font-bold mb-4" style="color: var(--color-text-dark);">Visitor Reviews & Ratings for ${window.currentSite.charAt(0).toUpperCase() + window.currentSite.slice(1)}</h2>
+                <div id="reviews-list" class="space-y-4 mb-6 min-h-[100px]">
+                    <p style="color: var(--color-text-subtle);">Loading reviews...</p>
+                </div>
+                <h3 class="font-bold font-heading text-xl mb-2" style="color: var(--color-primary-accent);">Share Your Experience</h3>
+                <form onsubmit="submitReview(event)" class="space-y-4">
+                    <label class="block">
+                        <span class="font-medium" style="color: var(--color-text-dark);">Your Review:</span>
+                        <textarea id="review-text" rows="3" required class="mt-1 block w-full rounded clean-input p-3"></textarea>
+                    </label>
+                    <button type="submit" class="clean-button px-6 py-2.5 rounded-full font-semibold">Post Review</button>
+                    <p id="review-message" class="text-sm text-green-700 mt-2"></p>
+                </form>
+            `;
+            // renderReviews is called by the snapshot listener once data is available
+            renderReviews(); // Call render manually on page load
+        }
+
+        function renderReviews() {
+            const list = document.getElementById('reviews-list');
+            if (!list || !window.reviewsData || !window.currentSite) return;
+
+            // NEW: Filter reviews for the current site
+            const siteReviews = window.reviewsData.filter(r => r.site === window.currentSite);
+            
+            if (siteReviews.length === 0) {
+                list.innerHTML = `<p style="color: var(--color-text-subtle);">No reviews yet for ${window.currentSite}. Be the first!</p>`;
+                return;
+            }
+
+            // Sort by latest (assuming timestamp exists)
+            const sortedReviews = siteReviews.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+
+            list.innerHTML = sortedReviews.map(review => `
+                <div class="p-4 bg-white rounded-lg border border-gray-200 shadow-sm">
+                    <p class="text-sm font-bold mb-1" style="color: var(--color-primary-accent);">${review.userId.substring(0, 8)}... (Visitor)</p>
+                    <p style="color: var(--color-text-dark);">${review.review}</p>
+                </div>
+            `).join('');
+        }
+
+        window.submitReview = async (event) => {
+            event.preventDefault();
+            const reviewText = document.getElementById('review-text').value;
+            const messageEl = document.getElementById('review-message');
+            messageEl.textContent = 'Posting review...';
+
+            if (!db || !currentUserId) {
+                messageEl.textContent = 'Service not ready. Try refreshing.';
+                return;
+            }
+
+            try {
+                await firebase.addDoc(getPublicCollectionRef('reviews'), {
+                    userId: currentUserId,
+                    review: reviewText,
+                    timestamp: new Date().toISOString(),
+                    site: window.currentSite // NEW: Tag review with the site
+                });
+                messageEl.textContent = 'Review posted successfully!';
+                document.getElementById('review-text').value = '';
+            } catch (e) {
+                console.error("Error adding review: ", e);
+                messageEl.textContent = 'Error posting review. Please check the console.';
+            }
+        };
+
+        function renderCommunityTipsPage(container) {
+            container.innerHTML = `
+                <h2 class="text-2xl font-heading font-bold mb-4" style="color: var(--color-text-dark);">Community Tips for ${window.currentSite.charAt(0).toUpperCase() + window.currentSite.slice(1)}</h2>
+                <div id="tips-list" class="space-y-4 mb-6 min-h-[100px]">
+                    <p style="color: var(--color-text-subtle);">Loading community tips...</p>
+                </div>
+                <h3 class="font-bold font-heading text-xl mb-2" style="color: var(--color-primary-accent);">Share a Useful Tip</h3>
+                <form onsubmit="submitTip(event)" class="space-y-4">
+                    <label class="block">
+                        <span class="font-medium" style="color: var(--color-text-dark);">Your Tip:</span>
+                        <textarea id="tip-text" rows="2" required class="mt-1 block w-full rounded clean-input p-3"></textarea>
+                    </label>
+                    <button type="submit" class="clean-button px-6 py-2.5 rounded-full font-semibold">Submit Tip</button>
+                    <p id="tip-message" class="text-sm text-green-700 mt-2"></p>
+                </form>
+            `;
+            renderTips(); // Call render manually
+        }
+
+        function renderTips() {
+            const list = document.getElementById('tips-list');
+            if (!list || !window.tipsData || !window.currentSite) return;
+
+            // NEW: Filter tips for the current site
+            const siteTips = window.tipsData.filter(t => t.site === window.currentSite);
+            
+            if (siteTips.length === 0) {
+                list.innerHTML = `<p style="color: var(--color-text-subtle);">No tips yet for ${window.currentSite}. Share your advice!</p>`;
+                return;
+            }
+
+            // Sort by latest
+            const sortedTips = siteTips.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+
+            list.innerHTML = sortedTips.map(tip => `
+                <div class="p-4 bg-white rounded-lg border border-gray-200 shadow-sm">
+                    <p class="text-sm italic mb-1" style="color: var(--color-text-dark);">${tip.tip}</p>
+                    <span class="text-xs font-medium float-right" style="color: var(--color-primary-accent);">${tip.userId.substring(0, 8)}...</span>
+                </div>
+            `).join('');
+        }
+
+        window.submitTip = async (event) => {
+            event.preventDefault();
+            const tipText = document.getElementById('tip-text').value;
+            const messageEl = document.getElementById('tip-message');
+            messageEl.textContent = 'Posting tip...';
+
+            if (!db || !currentUserId) {
+                messageEl.textContent = 'Service not ready. Try refreshing.';
+                return;
+            }
+
+            try {
+                await firebase.addDoc(getPublicCollectionRef('tips'), {
+                    userId: currentUserId,
+                    tip: tipText,
+                    timestamp: new Date().toISOString(),
+                    site: window.currentSite // NEW: Tag tip with the site
+                });
+                messageEl.textContent = 'Tip posted successfully!';
+                document.getElementById('tip-text').value = '';
+            } catch (e) {
+                console.error("Error adding tip: ", e);
+                messageEl.textContent = 'Error posting tip. Please check the console.';
+            }
+        };
+
+        // --- Footer AI Help Function (Q&A) ---
+        window.getHelpResponse = async () => {
+            const input = document.getElementById('help-input');
+            const output = document.getElementById('help-output');
+            const userQuery = input.value;
+
+            if (!userQuery) return;
+
+            output.innerHTML = '<span class="text-white">AI is thinking...</span>';
+            const apiKey = API_KEY;
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${VISION_MODEL}:generateContent?key=${apiKey}`;
+
+            const systemPrompt = "You are Heri, the helpful AI guide for Indian heritage sites like Sanchi, Khajuraho, and Bhimbetka. Answer questions about their history, the HeriTrail app features, or logistics briefly and professionally. Keep the response to one short paragraph.";
+            
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                tools: [{ "google_search": {} }], // Enable grounding for current Sanchi info
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+            };
+
+            const maxRetries = 3;
+            let delay = 1000;
+            let resultText = "Sorry, I couldn't fetch an answer right now. Please try again.";
+
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.status === 429 && i < maxRetries - 1) {
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        delay *= 2;
+                        continue;
+                    }
+
+                    const result = await response.json();
+                    
+                    if (result.candidates?.[0]?.content?.parts?.[0]?.text) {
+                        resultText = result.candidates[0].content.parts[0].text;
+                        break;
+                    }
+                // --- The incorrectly pasted code was here. ---
+                // --- It has been removed. ---
+                // --- The 'catch' block is now correctly placed after the 'try' block. ---
+                } catch (error) {
+                    console.error("Help AI Fetch Error:", error);
+                    if (i === maxRetries - 1) break;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+
+            output.textContent = resultText;
+            input.value = '';
+        };
+
+        // --- New Slider Initialization Function (REMOVED) ---
+        // --- NEW: Slider Initialization Function ---
+        window.initSlider = () => {
+            // This function is no longer needed
+        };
+
+        // --- Application Startup ---
+        window.onload = () => {
+            renderNav();
+            initializeFirebase(); 
+        };
+    </script>
+</body>
+</html>
